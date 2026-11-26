@@ -52,6 +52,13 @@ code { font-family: ui-monospace, "Cascadia Code", monospace; font-size: .92em; 
   border: 0; background: none; padding: 0; cursor: pointer;
   color: var(--signal); text-decoration: underline; font-size: 12px;
 }
+.app-foot { border-top: 1px solid #323b42; padding: 12px 18px 14px; font-size: 12px; color: #9aa2a8; }
+.app-version { margin: 0; }
+.update-box { background: #2a3238; border-left: 4px solid var(--signal); border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; color: #e9ebe6; display: flex; flex-direction: column; gap: 6px; }
+.update-box summary { cursor: pointer; color: #c9ced2; }
+.update-box pre { white-space: pre-wrap; font: 12px/1.45 var(--body); max-height: 180px; overflow: auto; margin: 6px 0 0; color: #c9ced2; }
+.update-box .save-btn { align-self: flex-start; font-size: 14px; padding: 6px 12px; }
+.update-reason { margin: 0; color: #c9ced2; word-break: break-word; }
 .setup-form { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; max-width: 640px; }
 .setup-form input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font: 14px ui-monospace, "Cascadia Code", monospace; }
 .setup-form .actions-row { display: flex; gap: 10px; }

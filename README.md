@@ -20,7 +20,7 @@ The app is written in Go and builds from any OS, no C compiler needed:
 
 ```bash
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 \
-  go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/ACCarTuner.exe .
+  go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=0.1.0" -o dist/ACCarTuner.exe .
 ```
 
 The icon lives in `winres/` (`icon.svg` and its PNG sizes) and is compiled
@@ -45,6 +45,31 @@ browser (`-browser` does that on Windows too).
 The original Python version in `actuner/` still runs from source
 (`python3 -m actuner`) and produces byte-identical results; the web UI in
 `actuner/web` is shared by both.
+
+## Updates
+
+Download the latest `ACCarTuner.exe` from the
+[Releases page](https://github.com/alejandrorodm/ACCarTuner/releases/latest).
+After that, the app updates itself: at start-up it asks GitHub for the latest
+release and, when there is a newer one, shows "Nueva versión … disponible" in
+the sidebar with its notes and an "Actualizar y reiniciar" button. "Buscar
+actualizaciones" checks again by hand.
+
+Updating downloads `ACCarTuner.exe` from this repository's release, checks it
+against the `ACCarTuner.exe.sha256` published in the same release, replaces
+the running exe (the old one is kept as `ACCarTuner.exe.old` until the next
+start) and restarts. If the exe sits in a folder without write access, such as
+Program Files, the app says so and the update has to be downloaded by hand.
+
+To publish a version, push a tag: the workflow tests, builds the exe with that
+version number inside and creates the release with both files.
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+Local builds without `-X main.version=…` report "Versión de desarrollo" and
+never update themselves.
 
 ## Run from source
 

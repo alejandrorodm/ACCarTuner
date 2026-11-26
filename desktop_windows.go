@@ -46,7 +46,9 @@ type browseInfo struct {
 	Image        int32
 }
 
-func runDesktop(url string) error {
+// runDesktop shows the window until it is closed or restart fires; it
+// reports whether it closed for a restart.
+func runDesktop(url string, restart <-chan struct{}) (bool, error) {
 	dataPath := ""
 	if cache, err := os.UserCacheDir(); err == nil {
 		// Keep WebView2 data out of the exe folder, which may be read-only.
@@ -64,18 +66,31 @@ func runDesktop(url string) error {
 		},
 	})
 	if w == nil {
-		return errors.New("no se pudo abrir la ventana. Instala Microsoft Edge WebView2 Runtime desde " +
+		return false, errors.New("no se pudo abrir la ventana. Instala Microsoft Edge WebView2 Runtime desde " +
 			"https://developer.microsoft.com/microsoft-edge/webview2/ y vuelve a abrir la app.")
 	}
 	defer w.Destroy()
 	w.SetSize(960, 640, webview2.HintMin)
 	hwnd := uintptr(w.Window())
 	if err := w.Bind("pick_folder", func() (string, error) { return pickFolder(hwnd) }); err != nil {
-		return err
+		return false, err
 	}
+	restarting := false
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-restart:
+			w.Dispatch(func() {
+				restarting = true
+				w.Terminate()
+			})
+		case <-done:
+		}
+	}()
 	w.Navigate(url)
 	w.Run()
-	return nil
+	return restarting, nil
 }
 
 // pickFolder shows the Windows folder picker. It runs on the window thread,

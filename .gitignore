@@ -8,3 +8,6 @@ uv.lock
 
 # Game files kept only for local tests; never publish them
 /tests/fixtures/real/
+
+# Local agent tooling
+/.atl/

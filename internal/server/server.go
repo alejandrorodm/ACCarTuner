@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"accartuner/internal/store"
 	"accartuner/internal/tuning"
 	"accartuner/internal/uispecs"
+	"accartuner/internal/updater"
 )
 
 const maxBody = 8 << 20
@@ -33,8 +35,17 @@ func (e *httpError) Error() string { return e.msg }
 
 var errNeedsSetup = errors.New("needs setup")
 
+// Updater checks for and installs new versions of the app.
+type Updater interface {
+	Check(ctx context.Context) (updater.Status, error)
+	Apply(ctx context.Context) (string, error)
+}
+
 // App holds the current cars folder, which can change at runtime.
 type App struct {
+	Updater   Updater // nil disables /api/update
+	OnRestart func()  // called after an update was installed
+
 	mu        sync.RWMutex
 	store     *store.Store
 	OnCarsDir func(dir string)
@@ -129,6 +140,7 @@ func writeError(w http.ResponseWriter, err error) {
 	var te *tuning.Error
 	var ae *acd.Error
 	var ue *uispecs.Error
+	var upe *updater.Error
 	var syn *json.SyntaxError
 	var typ *json.UnmarshalTypeError
 	switch {
@@ -136,7 +148,7 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, 409, map[string]any{"error": "elige la carpeta de coches de Assetto Corsa", "needs_setup": true})
 	case errors.As(err, &he):
 		writeJSON(w, he.status, map[string]string{"error": he.msg})
-	case errors.As(err, &se), errors.As(err, &te), errors.As(err, &ae), errors.As(err, &ue):
+	case errors.As(err, &se), errors.As(err, &te), errors.As(err, &ae), errors.As(err, &ue), errors.As(err, &upe):
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 	case errors.As(err, &syn), errors.As(err, &typ), errors.Is(err, io.ErrUnexpectedEOF):
 		writeJSON(w, 400, map[string]string{"error": "datos no válidos: " + err.Error()})
@@ -206,6 +218,9 @@ func route(app *App, web fs.FS, w http.ResponseWriter, r *http.Request, parts []
 		}
 		writeJSON(w, 200, map[string]any{"cars_dir": app.carsDir()})
 		return nil
+	}
+	if len(parts) == 2 && parts[0] == "api" && parts[1] == "update" && app.Updater != nil {
+		return updateRoute(app, w, r)
 	}
 	if len(parts) < 2 || parts[0] != "api" || parts[1] != "cars" {
 		return &httpError{404, "no encontrado"}
@@ -496,6 +511,33 @@ func versionsRoute(s *store.Store, w http.ResponseWriter, r *http.Request, name 
 			return err
 		}
 		writeJSON(w, 200, out)
+	default:
+		return &httpError{404, "no encontrado"}
+	}
+	return nil
+}
+
+// updateRoute reports the latest release (GET) or installs it (POST).
+func updateRoute(app *App, w http.ResponseWriter, r *http.Request) error {
+	switch r.Method {
+	case http.MethodGet:
+		st, err := app.Updater.Check(r.Context())
+		if err != nil {
+			st.Error = err.Error() // offline or GitHub down: not fatal for the UI
+		}
+		writeJSON(w, 200, st)
+	case http.MethodPost:
+		version, err := app.Updater.Apply(r.Context())
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, map[string]any{"version": version, "restarting": app.OnRestart != nil})
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		if app.OnRestart != nil {
+			go app.OnRestart()
+		}
 	default:
 		return &httpError{404, "no encontrado"}
 	}

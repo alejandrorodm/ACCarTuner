@@ -181,6 +181,7 @@ $("#setupForm").addEventListener("submit", async (e) => {
   try {
     await api("/api/config", { method: "POST", body: { cars_dir: $("#setupPath").value } });
     await loadCars();
+checkUpdates();
     toast("Carpeta de coches guardada.");
   } catch (err) {
     toast(err.message, true);
@@ -757,6 +758,60 @@ async function showVersionDiff(v) {
 }
 $("#closeDiff").addEventListener("click", () => { $("#versionDiff").hidden = true; });
 
+/* ---------- app updates ---------- */
+let updateChecking = false;
+
+async function checkUpdates(manual = false) {
+  if (updateChecking) return;
+  updateChecking = true;
+  let st;
+  try {
+    st = await api("/api/update");
+  } catch (e) {
+    updateChecking = false;
+    return; // this build has no updater (e.g. the Python engine)
+  }
+  updateChecking = false;
+  $("#appFoot").hidden = false;
+  $("#appVersion").textContent = st.current && st.current !== "dev" ? `Versión ${st.current}` : "Versión de desarrollo";
+  const box = $("#updateBox");
+  if (st.error) {
+    box.hidden = true;
+    if (manual) toast(`No se pudo buscar actualizaciones: ${st.error}`, true);
+    return;
+  }
+  if (!st.available) {
+    box.hidden = true;
+    if (manual) toast(st.reason ? `No se pueden buscar actualizaciones: ${st.reason}.` : `Tienes la última versión (${st.current}).`);
+    return;
+  }
+  box.hidden = false;
+  $("#updateTitle").textContent = `Nueva versión ${st.latest} disponible`;
+  $("#updateNotes").textContent = st.notes || "Sin notas.";
+  $("#updateNotesWrap").hidden = !st.notes;
+  $("#updateBtn").hidden = !st.can_apply;
+  $("#updateReason").hidden = st.can_apply;
+  $("#updateReason").textContent = st.can_apply ? "" : `${st.reason}. ${st.url || ""}`.trim();
+}
+
+$("#checkUpdates").addEventListener("click", () => checkUpdates(true));
+$("#updateBtn").addEventListener("click", async () => {
+  if (isDirty() && !confirm("¿Descartar los cambios sin guardar? La app se reiniciará.")) return;
+  const btn = $("#updateBtn");
+  btn.disabled = true;
+  btn.textContent = "Descargando…";
+  try {
+    const r = await api("/api/update", { method: "POST" });
+    state.t = null; // nothing to keep: avoid the unsaved-changes prompt on close
+    btn.textContent = r.restarting ? "Reiniciando…" : "Instalada";
+    toast(r.restarting ? `Versión ${r.version} instalada. Reiniciando…` : `Versión ${r.version} instalada. Cierra y abre la app.`);
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "Actualizar y reiniciar";
+    toast(e.message, true);
+  }
+});
+
 /* ---------- tabs ---------- */
 function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
@@ -825,3 +880,4 @@ window.addEventListener("beforeunload", (e) => { if (isDirty()) e.preventDefault
 window.addEventListener("resize", () => { if (state.t) { drawDyno(); drawGears(); } });
 
 loadCars();
+checkUpdates();

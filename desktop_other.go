@@ -10,8 +10,8 @@ import (
 	"runtime"
 )
 
-func runDesktop(string) error {
-	return errors.New("la ventana nativa solo existe en Windows; usa -browser")
+func runDesktop(string, <-chan struct{}) (bool, error) {
+	return false, errors.New("la ventana nativa solo existe en Windows; usa -browser")
 }
 
 func openBrowser(url string) {

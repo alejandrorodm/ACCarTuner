@@ -12,18 +12,26 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
 
 	"accartuner/internal/server"
 	"accartuner/internal/store"
+	"accartuner/internal/updater"
 )
 
 //go:embed actuner/web
 var embedded embed.FS
 
-const appTitle = "AC Car Tuner"
+const (
+	appTitle = "AC Car Tuner"
+	repo     = "alejandrorodm/ACCarTuner"
+)
+
+// version is set at build time: -ldflags "-X main.version=0.1.0".
+var version = "dev"
 
 type config struct {
 	CarsDir string `json:"cars_dir,omitempty"`
@@ -89,6 +97,25 @@ func main() {
 		saveConfig(cfgPath, cfg)
 	})
 
+	exe, err := os.Executable()
+	if err == nil {
+		if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+			exe = resolved
+		}
+		updater.Cleanup(exe) // leftover from a previous update
+	}
+	restart := make(chan struct{}, 1)
+	app.Updater = &updater.Updater{
+		Current: version, Repo: repo, APIBase: "https://api.github.com",
+		Exe: exe, Platform: runtime.GOOS,
+	}
+	app.OnRestart = func() {
+		select {
+		case restart <- struct{}{}:
+		default:
+		}
+	}
+
 	p := *port
 	if p < 0 {
 		p = 0
@@ -104,19 +131,30 @@ func main() {
 	go srv.Serve(ln)
 	url := "http://" + ln.Addr().String() + "/"
 
+	restarting := false
 	if !*browser {
-		if err := runDesktop(url); err != nil {
+		var err error
+		if restarting, err = runDesktop(url, restart); err != nil {
 			fatal(err)
 		}
-		srv.Close()
-		return
+	} else {
+		fmt.Printf("Abre %s  (Ctrl+C para salir)\n", url)
+		if !*noBrowser {
+			openBrowser(url)
+		}
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, os.Interrupt)
+		select {
+		case <-stop:
+		case <-restart:
+			restarting = true
+		}
 	}
-	fmt.Printf("Abre %s  (Ctrl+C para salir)\n", url)
-	if !*noBrowser {
-		openBrowser(url)
-	}
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt)
-	<-stop
 	srv.Close()
+	if restarting {
+		// The new executable is already in place; start it with the same flags.
+		if err := exec.Command(exe, os.Args[1:]...).Start(); err != nil {
+			fatal(fmt.Errorf("la actualización se instaló, pero no se pudo reiniciar: %w. Abre la app de nuevo", err))
+		}
+	}
 }

@@ -2,7 +2,9 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,8 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"accartuner/internal/store"
+	"accartuner/internal/updater"
 )
 
 func setup(t *testing.T, withStore bool, onDir func(string)) (*httptest.Server, string) {
@@ -165,5 +169,50 @@ func TestVersionsAPI(t *testing.T) {
 	}
 	if status, e := call(t, srv, "POST", "/api/cars/testcar/versions", map[string]any{"name": strings.Repeat("x", 81)}); status != 400 || !strings.Contains(e["error"].(string), "demasiado largo") {
 		t.Fatalf("long name %d %v", status, e)
+	}
+}
+
+type fakeUpdater struct {
+	status   updater.Status
+	checkErr error
+	applyErr error
+}
+
+func (f *fakeUpdater) Check(context.Context) (updater.Status, error) { return f.status, f.checkErr }
+func (f *fakeUpdater) Apply(context.Context) (string, error)         { return "0.2.0", f.applyErr }
+
+func TestUpdateAPI(t *testing.T) {
+	restarted := make(chan struct{}, 1)
+	fake := &fakeUpdater{status: updater.Status{Current: "0.1.0", Latest: "0.2.0", Available: true, CanApply: true}}
+	app := NewApp(nil, nil)
+	app.Updater = fake
+	app.OnRestart = func() { restarted <- struct{}{} }
+	srv := httptest.NewServer(Handler(app, os.DirFS("../../actuner/web")))
+	defer srv.Close()
+
+	if status, st := call(t, srv, "GET", "/api/update", nil); status != 200 || st["available"] != true || st["latest"] != "0.2.0" {
+		t.Fatalf("check %d %v", status, st)
+	}
+	fake.checkErr = errors.New("sin conexión")
+	if status, st := call(t, srv, "GET", "/api/update", nil); status != 200 || st["error"] != "sin conexión" {
+		t.Fatalf("offline check %d %v", status, st)
+	}
+	status, out := call(t, srv, "POST", "/api/update", nil)
+	if status != 200 || out["version"] != "0.2.0" || out["restarting"] != true {
+		t.Fatalf("apply %d %v", status, out)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("restart not requested")
+	}
+	fake.applyErr = &updater.Error{}
+	if status, _ := call(t, srv, "POST", "/api/update", nil); status != 400 {
+		t.Fatalf("failed apply status %d", status)
+	}
+	plain := httptest.NewServer(Handler(NewApp(nil, nil), os.DirFS("../../actuner/web")))
+	defer plain.Close()
+	if status, _ := call(t, plain, "GET", "/api/update", nil); status != 404 {
+		t.Fatalf("no updater should be 404, got %d", status)
 	}
 }

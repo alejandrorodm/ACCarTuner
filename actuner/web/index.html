@@ -19,6 +19,18 @@
       </label>
     </div>
     <ul id="carList" class="car-list" role="listbox" aria-label="Lista de coches"></ul>
+    <footer class="app-foot" id="appFoot" hidden>
+      <div class="update-box" id="updateBox" hidden aria-live="polite">
+        <strong id="updateTitle"></strong>
+        <details id="updateNotesWrap">
+          <summary>Novedades</summary>
+          <pre id="updateNotes"></pre>
+        </details>
+        <p class="update-reason" id="updateReason" hidden></p>
+        <button type="button" class="save-btn" id="updateBtn" hidden>Actualizar y reiniciar</button>
+      </div>
+      <p class="app-version"><span id="appVersion"></span> <button type="button" class="link-btn" id="checkUpdates">Buscar actualizaciones</button></p>
+    </footer>
   </aside>
 
   <main id="main" class="bench">
