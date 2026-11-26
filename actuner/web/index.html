@@ -56,6 +56,7 @@
         <button role="tab" data-tab="engine" aria-selected="true">Motor</button>
         <button role="tab" data-tab="gearbox" aria-selected="false">Transmisión</button>
         <button role="tab" data-tab="chassis" aria-selected="false">Chasis</button>
+        <button role="tab" data-tab="versions" aria-selected="false">Versiones</button>
         <button role="tab" data-tab="files" aria-selected="false">Archivos</button>
       </nav>
 
@@ -160,6 +161,36 @@
         </div>
       </section>
 
+      <!-- VERSIONS -->
+      <section class="tab-panel" data-panel="versions" hidden>
+        <div class="versions">
+          <form class="group" id="versionForm">
+            <h3 class="group-title">Guardar versión</h3>
+            <p class="hint">Guarda una copia completa del coche tal como está guardado ahora. Puedes volver a ella cuando quieras, aunque borres otras versiones.</p>
+            <label class="field">
+              <span>Nombre</span>
+              <input type="text" id="versionName" maxlength="80" placeholder="Por ejemplo: Calle, 250 hp, Lluvia" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Notas (opcional)</span>
+              <textarea id="versionNote" maxlength="1000" rows="3"></textarea>
+            </label>
+            <button type="submit" class="save-btn">Guardar versión</button>
+          </form>
+          <section class="group" aria-labelledby="versionsTitle">
+            <h3 class="group-title" id="versionsTitle">Versiones guardadas</h3>
+            <ul id="versionList" class="version-list"></ul>
+          </section>
+        </div>
+        <section class="group version-diff" id="versionDiff" hidden aria-live="polite">
+          <div class="file-bar">
+            <h3 class="group-title" id="versionDiffTitle"></h3>
+            <button type="button" class="ghost-btn" id="closeDiff">Cerrar</button>
+          </div>
+          <div id="versionDiffBody"></div>
+        </section>
+      </section>
+
       <!-- FILES -->
       <section class="tab-panel" data-panel="files" hidden>
         <div class="files">
@@ -174,7 +205,6 @@
         </div>
         <div class="file-tools">
           <button type="button" class="ghost-btn" id="exportBtn">Descomprimir en la carpeta data</button>
-          <button type="button" class="ghost-btn danger" id="restoreBtn">Restaurar el data.acd original</button>
         </div>
       </section>
     </section>

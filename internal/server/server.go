@@ -312,6 +312,8 @@ func route(app *App, web fs.FS, w http.ResponseWriter, r *http.Request, parts []
 		}
 		p["ui_warning"] = warning
 		writeJSON(w, 200, p)
+	case len(action) >= 1 && action[0] == "versions":
+		return versionsRoute(s, w, r, name, action[1:])
 	case method == http.MethodPost && len(action) == 1 && action[0] == "export":
 		folder, err := s.ExportFolder(name)
 		if err != nil {
@@ -319,6 +321,12 @@ func route(app *App, web fs.FS, w http.ResponseWriter, r *http.Request, parts []
 		}
 		writeJSON(w, 200, map[string]string{"folder": folder})
 	case method == http.MethodPost && len(action) == 1 && action[0] == "restore":
+		if !s.HasBackup(name) {
+			return s.RestoreBackup(name) // reports the missing backup
+		}
+		if _, err := s.CreateVersion(name, "Antes de restaurar «Original del juego»", "", true); err != nil {
+			return err
+		}
 		if err := s.RestoreBackup(name); err != nil {
 			return err
 		}
@@ -424,5 +432,72 @@ func serveStatic(web fs.FS, w http.ResponseWriter, parts []string) error {
 	}
 	w.Header().Set("Content-Type", ctype)
 	w.Write(data)
+	return nil
+}
+
+func versionsList(s *store.Store, name string) (map[string]any, error) {
+	list, err := s.ListVersions(name)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"versions": list, "has_original": s.HasBackup(name)}, nil
+}
+
+// versionsRoute handles /api/cars/<car>/versions[/<id>[/restore]].
+func versionsRoute(s *store.Store, w http.ResponseWriter, r *http.Request, name string, rest []string) error {
+	switch {
+	case r.Method == http.MethodGet && len(rest) == 0:
+		out, err := versionsList(s, name)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, out)
+	case r.Method == http.MethodPost && len(rest) == 0:
+		var body struct {
+			Name any `json:"name"`
+			Note any `json:"note"`
+		}
+		if err := readBody(r, &body); err != nil {
+			return err
+		}
+		label, _ := body.Name.(string)
+		note, _ := body.Note.(string)
+		v, err := s.CreateVersion(name, label, note, false)
+		if err != nil {
+			return err
+		}
+		out, err := versionsList(s, name)
+		if err != nil {
+			return err
+		}
+		out["created"] = v
+		writeJSON(w, 200, out)
+	case r.Method == http.MethodGet && len(rest) == 1:
+		v, t, err := s.VersionTuning(name, rest[0])
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, map[string]any{"version": v, "tuning": t})
+	case r.Method == http.MethodPost && len(rest) == 2 && rest[1] == "restore":
+		if err := s.RestoreVersion(name, rest[0]); err != nil {
+			return err
+		}
+		p, err := carPayload(s, name)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, p)
+	case r.Method == http.MethodDelete && len(rest) == 1:
+		if err := s.DeleteVersion(name, rest[0]); err != nil {
+			return err
+		}
+		out, err := versionsList(s, name)
+		if err != nil {
+			return err
+		}
+		writeJSON(w, 200, out)
+	default:
+		return &httpError{404, "no encontrado"}
+	}
 	return nil
 }

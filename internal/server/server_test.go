@@ -127,3 +127,43 @@ func TestSetupFlow(t *testing.T) {
 		t.Fatal("cars after setup")
 	}
 }
+
+func TestVersionsAPI(t *testing.T) {
+	srv, _ := setup(t, true, nil)
+	status, out := call(t, srv, "POST", "/api/cars/testcar/versions", map[string]any{"name": "Stock", "note": "de fábrica"})
+	if status != 200 || out["created"].(map[string]any)["name"] != "Stock" || len(out["versions"].([]any)) != 1 {
+		t.Fatalf("create %d %v", status, out)
+	}
+	id := out["created"].(map[string]any)["id"].(string)
+	if _, got := call(t, srv, "GET", "/api/cars/testcar/versions/"+id, nil); got["tuning"].(map[string]any)["car"].(map[string]any)["mass"].(float64) != 1100 {
+		t.Fatalf("detail %v", got)
+	}
+	call(t, srv, "POST", "/api/cars/testcar/tuning", map[string]any{"tuning": map[string]any{"car": map[string]any{"mass": 950}}})
+	status, car := call(t, srv, "POST", "/api/cars/testcar/versions/"+id+"/restore", nil)
+	if status != 200 || car["tuning"].(map[string]any)["car"].(map[string]any)["mass"].(float64) != 1100 {
+		t.Fatalf("restore %d %v", status, car["error"])
+	}
+	_, list := call(t, srv, "GET", "/api/cars/testcar/versions", nil)
+	versions := list["versions"].([]any)
+	if len(versions) != 2 || versions[0].(map[string]any)["auto"] != true || list["has_original"] != true {
+		t.Fatalf("list %v", list)
+	}
+	if status, _ := call(t, srv, "POST", "/api/cars/testcar/restore", nil); status != 200 {
+		t.Fatalf("restore original %d", status)
+	}
+	if _, list := call(t, srv, "GET", "/api/cars/testcar/versions", nil); list["versions"].([]any)[0].(map[string]any)["name"] != "Antes de restaurar «Original del juego»" {
+		t.Fatalf("no automatic version before restoring the original: %v", list)
+	}
+	if status, _ := call(t, srv, "DELETE", "/api/cars/testcar/versions/"+id, nil); status != 200 {
+		t.Fatalf("delete %d", status)
+	}
+	if status, e := call(t, srv, "GET", "/api/cars/testcar/versions/"+id, nil); status != 400 || !strings.Contains(e["error"].(string), "versión no encontrada") {
+		t.Fatalf("deleted detail %d %v", status, e)
+	}
+	if status, _ := call(t, srv, "DELETE", "/api/cars/testcar/versions/..%2F..%2Fx", nil); status != 400 {
+		t.Fatalf("traversal %d", status)
+	}
+	if status, e := call(t, srv, "POST", "/api/cars/testcar/versions", map[string]any{"name": strings.Repeat("x", 81)}); status != 400 || !strings.Contains(e["error"].(string), "demasiado largo") {
+		t.Fatalf("long name %d %v", status, e)
+	}
+}

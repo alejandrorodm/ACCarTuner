@@ -84,6 +84,22 @@ comments and formatting in the INI files are kept.
 
 Cars that only have a `data` folder are edited in place.
 
+## Versions
+
+The "Versiones" tab saves named versions of a car, with optional notes, so you
+can keep several setups (street, 250 hp, rain…) and switch between them.
+
+- Each version is a **full snapshot**, not a list of changes: a copy of the
+  saved `data.acd` and `ui/ui_car.json` plus `version.json` (name, notes, date,
+  peak power, torque and mass). Any version restores on its own, even after
+  others are deleted. They live in `<car>/tuner_versions/<date-time>/` and take
+  roughly the size of the car's `data.acd` each.
+- "Ver cambios" compares a version with the car as currently saved and lists
+  every value that differs.
+- Restoring a version, or the "Original del juego", first saves the current
+  state as an automatic version, so nothing is lost.
+- Unsaved edits are not part of a version: save them first.
+
 ## In-game specs
 
 With "Actualizar datos del menú del juego" ticked (the default), saving also rewrites

@@ -12,6 +12,7 @@ from .acd import AcdError
 from .store import CarStore, StoreError
 from .tuning import ENCODING, TuningError, apply_tuning, read_tuning
 from .ui_specs import UiSpecsError, load_ui
+from . import versions
 
 WEB_DIR = Path(__file__).parent / "web"
 MAX_BODY = 8 * 1024 * 1024
@@ -128,6 +129,9 @@ def make_handler(app: AppState):
         def do_PUT(self):
             self._dispatch("PUT")
 
+        def do_DELETE(self):
+            self._dispatch("DELETE")
+
         # -- routes --------------------------------------------------------
         def _route(self, method: str, parts: list[str]) -> None:
             if method == "GET" and (not parts or parts[0] != "api"):
@@ -169,12 +173,40 @@ def make_handler(app: AppState):
                 store.save(car)
                 warning = store.update_ui(name, read_tuning(car.files)) if body.get("update_ui") else None
                 return self._json({**car_payload(store, name), "ui_warning": warning})
+            if action[:1] == ["versions"]:
+                return self._versions(store, method, name, action[1:])
             if method == "POST" and action == ["export"]:
                 folder = store.export_folder(name)
                 return self._json({"folder": str(folder)})
             if method == "POST" and action == ["restore"]:
+                if (store.car_dir(name) / "data.acd.bak").is_file():
+                    versions.create_version(store, name, "Antes de restaurar «Original del juego»", auto=True)
                 store.restore_backup(name)
                 return self._json(car_payload(store, name))
+            return self._error("no encontrado", 404)
+
+        def _versions_list(self, store, name: str) -> dict:
+            return {"versions": versions.list_versions(store, name),
+                    "has_original": (store.car_dir(name) / "data.acd.bak").is_file()}
+
+        def _versions(self, store, method: str, name: str, rest: list[str]) -> None:
+            if method == "GET" and not rest:
+                return self._json(self._versions_list(store, name))
+            if method == "POST" and not rest:
+                body = self._body()
+                label = body.get("name") if isinstance(body.get("name"), str) else ""
+                note = body.get("note") if isinstance(body.get("note"), str) else ""
+                created = versions.create_version(store, name, label, note)
+                return self._json({**self._versions_list(store, name), "created": created})
+            if method == "GET" and len(rest) == 1:
+                meta, tuning = versions.version_tuning(store, name, rest[0])
+                return self._json({"version": meta, "tuning": tuning})
+            if method == "POST" and len(rest) == 2 and rest[1] == "restore":
+                versions.restore_version(store, name, rest[0])
+                return self._json(car_payload(store, name))
+            if method == "DELETE" and len(rest) == 1:
+                versions.delete_version(store, name, rest[0])
+                return self._json(self._versions_list(store, name))
             return self._error("no encontrado", 404)
 
         def _static(self, parts: list[str]) -> None:

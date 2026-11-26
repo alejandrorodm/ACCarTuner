@@ -251,9 +251,10 @@ function setCar(car) {
     : "No hay ui_car.json, así que no se pueden actualizar los datos del menú del juego.";
   $("#updateUiLabel").hidden = !ui;
   $("#saveBtn").textContent = car.source === "acd" ? "Guardar en data.acd" : "Guardar en la carpeta data";
-  $("#restoreBtn").hidden = !car.has_backup;
   $("#exportBtn").hidden = car.source !== "acd";
   renderFileList();
+  $("#versionDiff").hidden = true;
+  loadVersions();
 
   if (!tuning) {
     state.orig = state.t = null;
@@ -598,10 +599,168 @@ async function saveFile() {
   }
 }
 
+/* ---------- versions ---------- */
+const carUrl = (suffix = "") => `/api/cars/${encodeURIComponent(state.carId)}${suffix}`;
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function statsText(st) {
+  if (!st) return "Sin datos de motor";
+  return [`${st.hp} hp`, `${st.nm} Nm`, st.mass != null ? `${st.mass} kg` : null].filter(Boolean).join(", ");
+}
+
+async function loadVersions() {
+  const id = state.carId;
+  try {
+    const data = await api(carUrl("/versions"));
+    if (id === state.carId) renderVersions(data);
+  } catch (e) {
+    $("#versionList").replaceChildren(el("li", {}, e.message));
+  }
+}
+
+function renderVersions(data) {
+  const list = $("#versionList");
+  list.replaceChildren();
+  for (const v of data.versions) {
+    const btn = (label, onclick, cls = "") => el("button", { type: "button", class: `ghost-btn small ${cls}`, onclick }, label);
+    list.append(el("li", {},
+      el("div", { class: "v-name" }, v.name, v.auto ? el("span", { class: "v-auto", title: "Guardada sola antes de restaurar" }, "automática") : ""),
+      el("div", { class: "v-meta" }, `${formatDate(v.created)}. ${statsText(v.stats)}`),
+      v.note ? el("div", { class: "v-note" }, v.note) : "",
+      el("div", { class: "v-actions" },
+        btn("Ver cambios", () => showVersionDiff(v)),
+        btn("Restaurar", () => restoreVersion(v)),
+        btn("Eliminar", () => deleteVersion(v), "danger"))));
+  }
+  if (data.has_original) {
+    list.append(el("li", { class: "v-original" },
+      el("div", { class: "v-name" }, "Original del juego"),
+      el("div", { class: "v-meta" }, "El data.acd y ui_car.json de antes del primer guardado."),
+      el("div", { class: "v-actions" },
+        el("button", { type: "button", class: "ghost-btn small danger", onclick: restoreOriginal }, "Restaurar"))));
+  }
+  if (!list.children.length) {
+    list.append(el("li", { class: "v-meta" }, "Aún no hay versiones. Guarda la primera para poder volver a este punto."));
+  }
+}
+
+$("#versionForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (isDirty()) return toast("Guarda o descarta los cambios antes: la versión copia el coche tal como está guardado.", true);
+  try {
+    const data = await api(carUrl("/versions"), {
+      method: "POST", body: { name: $("#versionName").value, note: $("#versionNote").value },
+    });
+    $("#versionName").value = "";
+    $("#versionNote").value = "";
+    renderVersions(data);
+    toast(`Versión «${data.created.name}» guardada.`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+
+async function restoreVersion(v) {
+  if (isDirty() && !confirm("¿Descartar los cambios sin guardar de este coche?")) return;
+  if (!confirm(`¿Restaurar «${v.name}»? El estado actual se guardará antes como versión automática.`)) return;
+  try {
+    const car = await api(carUrl(`/versions/${encodeURIComponent(v.id)}/restore`), { method: "POST" });
+    setCar(car);
+    markCarTuned(car);
+    toast(`Versión «${v.name}» restaurada. El estado anterior quedó guardado como versión automática.`);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function restoreOriginal() {
+  if (isDirty() && !confirm("¿Descartar los cambios sin guardar de este coche?")) return;
+  if (!confirm("¿Volver al data.acd y ui_car.json originales? El estado actual se guardará antes como versión automática.")) return;
+  try {
+    const car = await api(carUrl("/restore"), { method: "POST" });
+    setCar(car);
+    toast("Original restaurado. El estado anterior quedó guardado como versión automática.");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function deleteVersion(v) {
+  if (!confirm(`¿Eliminar la versión «${v.name}»? No se puede deshacer.`)) return;
+  try {
+    renderVersions(await api(carUrl(`/versions/${encodeURIComponent(v.id)}`), { method: "DELETE" }));
+    $("#versionDiff").hidden = true;
+    toast(`Versión «${v.name}» eliminada.`);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function fmt(v) {
+  if (v == null) return "sin definir";
+  return typeof v === "number" ? String(round(v, 3)) : String(v);
+}
+
+// Lists every value that differs between a version and the saved car.
+function tuningDiff(from, to) {
+  const rows = [];
+  const add = (label, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) rows.push([label, fmt(a), fmt(b)]); };
+  const fields = (list, a, b) => list.forEach(([k, label]) => add(label, a[k], b[k]));
+  const pa = stats(from, from.engine.power_curve).pk, pb = stats(to, to.engine.power_curve).pk;
+  add("Potencia máxima, hp", Math.round(pa.hp.hp), Math.round(pb.hp.hp));
+  add("Torque máximo, Nm", Math.round(pa.nm.nm), Math.round(pb.nm.nm));
+  if (JSON.stringify(from.engine.power_curve) !== JSON.stringify(to.engine.power_curve)) {
+    rows.push(["Curva de potencia", `distinta, ${from.engine.power_curve.length} puntos`, `${to.engine.power_curve.length} puntos`]);
+  }
+  fields(ENGINE_FIELDS, from.engine, to.engine);
+  const turbos = Math.max(from.engine.turbos.length, to.engine.turbos.length);
+  for (let i = 0; i < turbos; i++) {
+    const prefix = turbos > 1 ? `Turbo ${i + 1}: ` : "Turbo: ";
+    TURBO_FIELDS.forEach(([k, label]) => add(prefix + label.charAt(0).toLowerCase() + label.slice(1),
+      (from.engine.turbos[i] || {})[k], (to.engine.turbos[i] || {})[k]));
+  }
+  add("Tracción", from.drivetrain.traction, to.drivetrain.traction);
+  add("Número de marchas", from.drivetrain.gears.length, to.drivetrain.gears.length);
+  const gears = Math.max(from.drivetrain.gears.length, to.drivetrain.gears.length);
+  const gearAt = (g, i) => (i < g.length ? g[i] : "no existe");
+  for (let i = 0; i < gears; i++) add(`Marcha ${i + 1}`, gearAt(from.drivetrain.gears, i), gearAt(to.drivetrain.gears, i));
+  fields(DRIVE_FIELDS, from.drivetrain, to.drivetrain);
+  fields(CAR_FIELDS, from.car, to.car);
+  return rows;
+}
+
+async function showVersionDiff(v) {
+  try {
+    const data = await api(carUrl(`/versions/${encodeURIComponent(v.id)}`));
+    const body = $("#versionDiffBody");
+    $("#versionDiffTitle").textContent = `Cambios de «${v.name}» respecto al coche actual`;
+    if (!data.tuning || !state.orig) {
+      body.replaceChildren(el("p", { class: "hint" }, "No se pueden comparar: falta información del motor."));
+    } else {
+      const rows = tuningDiff(data.tuning, state.orig);
+      body.replaceChildren(rows.length
+        ? el("table", { class: "diff-table" },
+            el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Valor"), el("th", { scope: "col" }, "En la versión"), el("th", { scope: "col" }, "Ahora"))),
+            el("tbody", {}, ...rows.map(([l, a, b]) => el("tr", {}, el("td", {}, l), el("td", { class: "to" }, a), el("td", { class: "from" }, b)))))
+        : el("p", { class: "hint" }, "Esta versión es igual al coche guardado ahora."));
+      if (isDirty()) body.append(el("p", { class: "hint" }, "Se compara con lo guardado; los cambios sin guardar no cuentan."));
+    }
+    $("#versionDiff").hidden = false;
+    $("#versionDiff").scrollIntoView({ block: "nearest" });
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+$("#closeDiff").addEventListener("click", () => { $("#versionDiff").hidden = true; });
+
 /* ---------- tabs ---------- */
 function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-  document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.dataset.panel !== name || (!state.t && name !== "files"); });
+  document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.dataset.panel !== name || (!state.t && name !== "files" && name !== "versions"); });
   if (state.t) requestAnimationFrame(() => { drawDyno(); drawGears(); });
 }
 
@@ -659,15 +818,6 @@ $("#exportBtn").addEventListener("click", async () => {
     toast(`Descomprimido en ${r.folder}`);
   } catch (e) { toast(e.message, true); }
 });
-$("#restoreBtn").addEventListener("click", async () => {
-  if (!confirm("¿Reemplazar data.acd y ui_car.json por las copias originales? Se perderán los ajustes de este coche.")) return;
-  try {
-    const car = await api(`/api/cars/${encodeURIComponent(state.carId)}/restore`, { method: "POST" });
-    setCar(car);
-    toast("Restaurado el data.acd original.");
-  } catch (e) { toast(e.message, true); }
-});
-
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
 });

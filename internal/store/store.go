@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"accartuner/internal/acd"
 	"accartuner/internal/tuning"
@@ -44,7 +45,10 @@ type CarInfo struct {
 }
 
 // Store reads and writes cars under one content/cars folder.
-type Store struct{ CarsDir string }
+type Store struct {
+	CarsDir string
+	Now     func() time.Time // clock for version ids; nil means time.Now
+}
 
 // New opens a cars folder.
 func New(dir string) (*Store, error) {
