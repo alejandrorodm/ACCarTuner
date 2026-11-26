@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -102,6 +103,10 @@ func (a *App) SetCarsDir(dir string) error {
 func Handler(app *App, web fs.FS) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		if err := checkOrigin(r); err != nil {
+			writeError(w, err)
+			return
+		}
 		parts, err := splitPath(r.URL.EscapedPath())
 		if err == nil {
 			err = route(app, web, w, r, parts)
@@ -540,6 +545,29 @@ func updateRoute(app *App, w http.ResponseWriter, r *http.Request) error {
 		}
 	default:
 		return &httpError{404, "no encontrado"}
+	}
+	return nil
+}
+
+// checkOrigin keeps other websites away from this local server: the Host
+// must be a loopback name (blocks DNS rebinding) and requests that change
+// data must come from the app's own page.
+func checkOrigin(r *http.Request) error {
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		return &httpError{403, "acceso no permitido"}
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return nil
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return &httpError{403, "acceso no permitido desde otra página"}
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
+		return &httpError{403, "acceso no permitido desde otra página"}
 	}
 	return nil
 }

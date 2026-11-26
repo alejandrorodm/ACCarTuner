@@ -216,3 +216,43 @@ func TestUpdateAPI(t *testing.T) {
 		t.Fatalf("no updater should be 404, got %d", status)
 	}
 }
+
+func TestRejectsOtherOrigins(t *testing.T) {
+	srv, _ := setup(t, true, nil)
+	send := func(method, origin, site, host string) int {
+		req, _ := http.NewRequest(method, srv.URL+"/api/cars/testcar/tuning", strings.NewReader(`{"tuning":{}}`))
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		if host != "" {
+			req.Host = host
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	self := srv.URL // http://127.0.0.1:port
+	cases := []struct {
+		name                       string
+		method, origin, site, host string
+		want                       int
+	}{
+		{"same origin", "POST", self, "same-origin", "", 200},
+		{"no browser headers", "POST", "", "", "", 200},
+		{"other site", "POST", "https://evil.example", "cross-site", "", 403},
+		{"other origin only", "POST", "https://evil.example", "", "", 403},
+		{"cross-site fetch metadata", "POST", "", "cross-site", "", 403},
+		{"dns rebinding host", "GET", "", "", "evil.example", 403},
+	}
+	for _, c := range cases {
+		if got := send(c.method, c.origin, c.site, c.host); got != c.want {
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+}

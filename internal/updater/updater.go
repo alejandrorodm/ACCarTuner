@@ -55,6 +55,7 @@ type Updater struct {
 
 	mu      sync.Mutex
 	pending *Release
+	applyMu sync.Mutex // one download and swap at a time
 }
 
 // Release is the part of the GitHub release payload the app uses.
@@ -131,12 +132,20 @@ func (u *Updater) client() *http.Client {
 }
 
 func (u *Updater) get(ctx context.Context, url string) (*http.Response, error) {
+	return u.fetch(ctx, url, "application/vnd.github+json")
+}
+
+func (u *Updater) download(ctx context.Context, url string) (*http.Response, error) {
+	return u.fetch(ctx, url, "application/octet-stream")
+}
+
+func (u *Updater) fetch(ctx context.Context, url, accept string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "ACCarTuner/"+u.Current)
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
 	res, err := u.client().Do(req)
 	if err != nil {
 		return nil, errf("no se pudo conectar con GitHub: %v", err)
@@ -212,6 +221,8 @@ func (u *Updater) asset(r *Release, name string) *Asset {
 // Apply downloads the release found by the last Check, verifies it and swaps
 // it in place of the running executable. The caller restarts the app.
 func (u *Updater) Apply(ctx context.Context) (string, error) {
+	u.applyMu.Lock()
+	defer u.applyMu.Unlock()
 	u.mu.Lock()
 	r := u.pending
 	u.mu.Unlock()
@@ -238,7 +249,7 @@ func (u *Updater) Apply(ctx context.Context) (string, error) {
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath) // no-op once renamed
 
-	res, err := u.get(ctx, exeAsset.URL)
+	res, err := u.download(ctx, exeAsset.URL)
 	if err != nil {
 		tmp.Close()
 		return "", err
@@ -264,11 +275,14 @@ func (u *Updater) Apply(ctx context.Context) (string, error) {
 	if err := swap(u.Exe, tmpPath); err != nil {
 		return "", err
 	}
+	u.mu.Lock()
+	u.pending = nil // installed; a new Check is needed before another Apply
+	u.mu.Unlock()
 	return strings.TrimPrefix(r.Tag, "v"), nil
 }
 
 func (u *Updater) checksum(ctx context.Context, url string) (string, error) {
-	res, err := u.get(ctx, url)
+	res, err := u.download(ctx, url)
 	if err != nil {
 		return "", err
 	}
@@ -315,8 +329,15 @@ func swap(exe, newPath string) error {
 	return nil
 }
 
-// Cleanup removes the previous executable left by an update. It is called
-// at start-up, when the old process has already exited.
+// Cleanup removes the previous executable left by an update. It runs at
+// start-up and retries for a few seconds, because the old process may still
+// be exiting (Windows refuses to delete a running exe).
 func Cleanup(exe string) {
-	_ = os.Remove(exe + ".old")
+	for i := 0; i < 20; i++ {
+		err := os.Remove(exe + ".old")
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }

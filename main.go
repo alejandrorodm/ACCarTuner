@@ -102,7 +102,7 @@ func main() {
 		if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
 			exe = resolved
 		}
-		updater.Cleanup(exe) // leftover from a previous update
+		go updater.Cleanup(exe) // leftover from a previous update; may wait for the old process
 	}
 	restart := make(chan struct{}, 1)
 	app.Updater = &updater.Updater{

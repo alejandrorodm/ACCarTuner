@@ -87,6 +87,12 @@ func TestCheckAndApply(t *testing.T) {
 	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), "*.new")); len(leftovers) != 0 {
 		t.Fatalf("temp files left: %v", leftovers)
 	}
+	if _, err := u.Apply(context.Background()); err == nil {
+		t.Fatal("a second Apply must require a new Check")
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "MZ new build" {
+		t.Fatal("second Apply touched the installed exe")
+	}
 	Cleanup(exe)
 	if _, err := os.Stat(exe + ".old"); !os.IsNotExist(err) {
 		t.Fatal("cleanup did not remove the old exe")
