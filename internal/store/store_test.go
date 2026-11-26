@@ -20,6 +20,7 @@ func setup(t *testing.T) (*Store, string) {
 	os.MkdirAll(filepath.Join(car, "ui"), 0o755)
 	copyTo(t, filepath.Join(fixtures, "data.acd"), filepath.Join(car, "data.acd"))
 	copyTo(t, filepath.Join(fixtures, "ui", "ui_car.json"), filepath.Join(car, "ui", "ui_car.json"))
+	copyTo(t, filepath.Join(fixtures, "ui", "badge.png"), filepath.Join(car, "ui", "badge.png"))
 	os.Mkdir(filepath.Join(dir, "not_a_car"), 0o755)
 	s, err := New(dir)
 	if err != nil {
@@ -39,7 +40,7 @@ func copyTo(t *testing.T, src, dst string) {
 func TestListAndRejectTraversal(t *testing.T) {
 	s, _ := setup(t)
 	cars, _ := s.List()
-	if len(cars) != 1 || cars[0].ID != "testcar" || cars[0].Name != "Test Car" {
+	if len(cars) != 1 || cars[0].ID != "testcar" || cars[0].Name != "Test Car" || cars[0].Brand != "Testing" || !cars[0].HasBadge {
 		t.Fatalf("cars %+v", cars)
 	}
 	for _, name := range []string{"..", "../x", "missing", "a\\b"} {
@@ -134,5 +135,22 @@ func TestSteamLibraries(t *testing.T) {
 	}
 	if got := SteamLibraryCarsDirs([]string{filepath.Join(root, "nope")}); len(got) != 0 {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestBrandFallbackAndBadgePath(t *testing.T) {
+	s, dir := setup(t)
+	if p, err := s.BadgePath("testcar"); err != nil || filepath.Base(p) != "badge.png" {
+		t.Fatalf("badge %q %v", p, err)
+	}
+	os.Remove(filepath.Join(dir, "testcar", "ui", "badge.png"))
+	if _, err := s.BadgePath("testcar"); err == nil {
+		t.Fatal("missing badge accepted")
+	}
+	// broken JSON still yields name and brand through the regex fallback
+	os.WriteFile(filepath.Join(dir, "testcar", "ui", "ui_car.json"), []byte(`{"name": "Roto", "brand": " Marca ", [`), 0o644)
+	cars, _ := s.List()
+	if cars[0].Name != "Roto" || cars[0].Brand != "Marca" || cars[0].HasBadge {
+		t.Fatalf("fallback %+v", cars[0])
 	}
 }

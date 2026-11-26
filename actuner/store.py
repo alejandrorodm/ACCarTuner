@@ -1,7 +1,6 @@
 """Filesystem access to Assetto Corsa car folders."""
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -10,7 +9,7 @@ from pathlib import Path
 
 from .acd import read_acd, write_acd
 from .tuning import performance
-from .ui_specs import UiSpecsError, update_ui_file
+from .ui_specs import UiSpecsError, load_ui, update_ui_file
 
 BACKUP_SUFFIX = ".bak"
 _SAFE_NAME = re.compile(r"^[^/\\\x00]+$")
@@ -95,11 +94,14 @@ class CarStore:
             has_folder = (entry / "data").is_dir()
             if not (has_acd or has_folder):
                 continue
+            name, brand = _ui_info(entry)
             cars.append({
                 "id": entry.name,
-                "name": _ui_name(entry) or entry.name,
+                "name": name or entry.name,
                 "source": "acd" if has_acd else "folder",
                 "has_backup": (entry / f"data.acd{BACKUP_SUFFIX}").is_file(),
+                "brand": brand,
+                "has_badge": (entry / "ui" / "badge.png").is_file(),
             })
         return cars
 
@@ -163,13 +165,21 @@ class CarStore:
         return None
 
 
-def _ui_name(car_dir: Path) -> str | None:
+_UI_NAME = re.compile(r'"name"\s*:\s*"([^"]*)"')
+_UI_BRAND = re.compile(r'"brand"\s*:\s*"([^"]*)"')
+
+
+def _ui_info(car_dir: Path) -> tuple[str | None, str]:
+    """Display name and brand from ui/ui_car.json."""
     ui = car_dir / "ui" / "ui_car.json"
     if not ui.is_file():
-        return None
-    raw = ui.read_bytes().decode("utf-8", errors="replace")
+        return None, ""
+    raw = ui.read_bytes()
     try:
-        return str(json.loads(raw, strict=False).get("name") or "") or None
-    except (json.JSONDecodeError, AttributeError):
-        m = re.search(r'"name"\s*:\s*"([^"]*)"', raw)
-        return m.group(1) if m else None
+        data = load_ui(raw)
+    except UiSpecsError:
+        text = raw.decode("utf-8", errors="replace")
+        name, brand = _UI_NAME.search(text), _UI_BRAND.search(text)
+        return (name.group(1) if name else None), (brand.group(1).strip() if brand else "")
+    name, brand = data.get("name"), data.get("brand")
+    return (name if isinstance(name, str) and name else None), (brand.strip() if isinstance(brand, str) else "")

@@ -42,6 +42,8 @@ type CarInfo struct {
 	Name      string `json:"name"`
 	Source    string `json:"source"`
 	HasBackup bool   `json:"has_backup"`
+	Brand     string `json:"brand"`
+	HasBadge  bool   `json:"has_badge"`
 }
 
 // Store reads and writes cars under one content/cars folder.
@@ -105,7 +107,7 @@ func (s *Store) List() ([]CarInfo, error) {
 		if !hasACD && !hasFolder {
 			continue
 		}
-		name := uiName(dir)
+		name, brand := uiInfo(dir)
 		if name == "" {
 			name = e.Name()
 		}
@@ -113,28 +115,57 @@ func (s *Store) List() ([]CarInfo, error) {
 		if hasACD {
 			source = "acd"
 		}
-		cars = append(cars, CarInfo{e.Name(), name, source, isFile(filepath.Join(dir, "data.acd"+BackupSuffix))})
+		cars = append(cars, CarInfo{
+			ID: e.Name(), Name: name, Source: source,
+			HasBackup: isFile(filepath.Join(dir, "data.acd"+BackupSuffix)),
+			Brand:     brand,
+			HasBadge:  isFile(filepath.Join(dir, "ui", "badge.png")),
+		})
 	}
 	return cars, nil
 }
 
-var uiNameRe = regexp.MustCompile(`"name"\s*:\s*"([^"]*)"`)
+var (
+	uiNameRe  = regexp.MustCompile(`"name"\s*:\s*"([^"]*)"`)
+	uiBrandRe = regexp.MustCompile(`"brand"\s*:\s*"([^"]*)"`)
+)
 
-func uiName(carDir string) string {
+// uiInfo reads the display name and brand from ui/ui_car.json.
+func uiInfo(carDir string) (name, brand string) {
 	raw, err := os.ReadFile(filepath.Join(carDir, "ui", "ui_car.json"))
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	if data, err := uispecs.Load(raw); err == nil {
-		if n := data.Get("name"); n != nil && n.Str != "" {
-			return n.Str
+		if n := data.Get("name"); n != nil {
+			name = n.Str
 		}
-		return ""
+		if b := data.Get("brand"); b != nil {
+			brand = strings.TrimSpace(b.Str)
+		}
+		return name, brand
 	}
-	if m := uiNameRe.FindStringSubmatch(uispecs.DecodeText(raw)); m != nil {
-		return m[1]
+	text := uispecs.DecodeText(raw)
+	if m := uiNameRe.FindStringSubmatch(text); m != nil {
+		name = m[1]
 	}
-	return ""
+	if m := uiBrandRe.FindStringSubmatch(text); m != nil {
+		brand = strings.TrimSpace(m[1])
+	}
+	return name, brand
+}
+
+// BadgePath returns the car's brand badge (ui/badge.png).
+func (s *Store) BadgePath(name string) (string, error) {
+	dir, err := s.CarDir(name)
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "ui", "badge.png")
+	if !isFile(path) {
+		return "", errf("este coche no tiene logo")
+	}
+	return path, nil
 }
 
 // Load reads a car from data.acd, or from its data folder if there is no archive.

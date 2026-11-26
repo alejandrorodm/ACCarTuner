@@ -71,7 +71,16 @@ class SetupModeApiTest(unittest.TestCase):
         status, cfg = self.call("/api/config", {"cars_dir": str(self.tmp)}, "POST")
         self.assertEqual((status, cfg["cars_dir"]), (200, str(self.tmp.resolve())))
         self.assertEqual(self.changes, [self.tmp.resolve()])
-        self.assertEqual(self.call("/api/cars")[1]["cars"][0]["id"], "testcar")
+        car = self.call("/api/cars")[1]["cars"][0]
+        self.assertEqual((car["id"], car["brand"], car["has_badge"]), ("testcar", "", False))
+        badge = FIXTURE.parent / "ui" / "badge.png"
+        (self.tmp / "testcar" / "ui").mkdir()
+        shutil.copy(badge, self.tmp / "testcar" / "ui" / "badge.png")
+        shutil.copy(FIXTURE.parent / "ui" / "ui_car.json", self.tmp / "testcar" / "ui" / "ui_car.json")
+        car = self.call("/api/cars")[1]["cars"][0]
+        self.assertEqual((car["brand"], car["has_badge"]), ("Testing", True))
+        with urllib.request.urlopen(self.base + "/api/cars/testcar/badge") as r:
+            self.assertEqual((r.headers["Content-Type"], r.read()), ("image/png", badge.read_bytes()))
 
 
 if __name__ == "__main__":

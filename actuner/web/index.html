@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AC Car Tuner</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,7 +18,12 @@
         <input id="search" type="search" placeholder="Buscar coches" autocomplete="off">
       </label>
     </div>
-    <ul id="carList" class="car-list" role="listbox" aria-label="Lista de coches"></ul>
+    <section class="brands" aria-labelledby="brandsTitle">
+      <div class="side-head"><h2 id="brandsTitle">Marcas</h2><span id="brandCount"></span></div>
+      <div id="brandGrid" class="brand-grid" role="listbox" aria-label="Marcas"></div>
+    </section>
+    <div class="side-head cars-head"><h2 id="carsTitle">Coches</h2><span id="carCount"></span></div>
+    <ul id="carList" class="car-list" role="listbox" aria-labelledby="carsTitle"></ul>
     <footer class="app-foot" id="appFoot" hidden>
       <div class="update-box" id="updateBox" hidden aria-live="polite">
         <strong id="updateTitle"></strong>
@@ -34,6 +39,7 @@
   </aside>
 
   <main id="main" class="bench">
+    <div class="livery" aria-hidden="true"><i></i><i></i><i></i></div>
     <section id="setup" class="empty" hidden>
       <h2>¿Dónde están tus coches?</h2>
       <p>Elige la carpeta <code>content\cars</code> de Assetto Corsa. Suele estar en <code>C:\Program Files (x86)\Steam\steamapps\common\assettocorsa\content\cars</code>. La app la recordará.</p>
@@ -56,10 +62,13 @@
 
     <section id="workspace" class="workspace" hidden>
       <header class="car-head">
-        <div>
+        <div class="car-title">
+          <img id="carBadge" class="car-badge" alt="" hidden>
+          <div>
           <h2 id="carName"></h2>
           <p class="car-meta"><span id="carId"></span> <span id="carSource" class="tag"></span></p>
           <p class="car-meta" id="uiSpecs"></p>
+          </div>
         </div>
         <dl class="readout" id="readout"></dl>
       </header>

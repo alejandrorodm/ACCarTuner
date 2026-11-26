@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Rev counter: light dial, signal-yellow red line, red needle on graphite -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1d2328"/>
+  <!-- dial: 270° sweep from 225° (bottom-left) to -45° (bottom-right) -->
+  <path d="M 71.4 200.6 A 80 80 0 1 1 184.6 200.6" fill="none" stroke="#e2e4df" stroke-width="22" stroke-linecap="round"/>
+  <!-- red line: last 60° of the sweep -->
+  <path d="M 205.3 123.3 A 80 80 0 0 1 184.6 200.6" fill="none" stroke="#f2b705" stroke-width="22" stroke-linecap="round"/>
+  <!-- needle pointing into the red line -->
+  <line x1="128" y1="144" x2="186.3" y2="122.8" stroke="#e8432a" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="128" cy="144" r="20" fill="#e8432a"/>
+  <circle cx="128" cy="144" r="8" fill="#1d2328"/>
+</svg>

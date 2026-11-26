@@ -173,6 +173,11 @@ def make_handler(app: AppState):
                 store.save(car)
                 warning = store.update_ui(name, read_tuning(car.files)) if body.get("update_ui") else None
                 return self._json({**car_payload(store, name), "ui_warning": warning})
+            if method == "GET" and action == ["badge"]:
+                badge = store.car_dir(name) / "ui" / "badge.png"
+                if not badge.is_file():
+                    return self._error("este coche no tiene logo", 404)
+                return self._send(200, badge.read_bytes(), "image/png")
             if action[:1] == ["versions"]:
                 return self._versions(store, method, name, action[1:])
             if method == "POST" and action == ["export"]:

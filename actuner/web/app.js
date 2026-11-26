@@ -198,13 +198,71 @@ $("#browseBtn").addEventListener("click", async () => {
 $("#changeDir").addEventListener("click", showSetup);
 
 
+/* ---------- garage: brands and cars ---------- */
+const ALL_BRANDS = "";
+const NO_BRAND = "Sin marca";
+state.brand = localStorage.getItem("brand") || ALL_BRANDS;
+
+const badgeUrl = (carId) => `/api/cars/${encodeURIComponent(carId)}/badge`;
+const brandOf = (c) => (c.brand || "").trim() || NO_BRAND;
+const brandKey = (b) => b.toLocaleLowerCase("es");
+
+function badgeImg(carId, cls) {
+  return el("img", { class: cls, src: badgeUrl(carId), alt: "", loading: "lazy", decoding: "async" });
+}
+
+// One entry per brand (case-insensitive), with the first car that has a badge.
+function brandIndex() {
+  const brands = new Map();
+  for (const c of state.cars) {
+    const name = brandOf(c);
+    const key = brandKey(name);
+    const b = brands.get(key) || { key, name, count: 0, badgeCar: null };
+    b.count++;
+    if (!b.badgeCar && c.has_badge) b.badgeCar = c.id;
+    brands.set(key, b);
+  }
+  return [...brands.values()].sort((a, b) =>
+    (a.name === NO_BRAND) - (b.name === NO_BRAND) || a.name.localeCompare(b.name, "es"));
+}
+
+function selectBrand(key) {
+  state.brand = key;
+  localStorage.setItem("brand", key);
+  renderCarList();
+}
+
+function brandTile(key, label, count, content) {
+  const selected = state.brand === key;
+  return el("button", {
+    type: "button", class: "brand-tile", role: "option", "aria-selected": String(selected),
+    title: `${label} (${count})`, onclick: () => selectBrand(key),
+  }, el("span", { class: "brand-logo" }, content), el("span", { class: "brand-name" }, label));
+}
+
+function renderBrands() {
+  const brands = brandIndex();
+  if (state.brand && !brands.some((b) => b.key === state.brand)) state.brand = ALL_BRANDS;
+  $("#brandCount").textContent = String(brands.length);
+  $("#brandGrid").replaceChildren(
+    brandTile(ALL_BRANDS, "Todas", state.cars.length, el("span", { class: "brand-all" }, String(state.cars.length))),
+    ...brands.map((b) => brandTile(b.key, b.name, b.count, b.badgeCar
+      ? badgeImg(b.badgeCar, "brand-img")
+      : el("span", { class: "brand-initials" }, b.name.slice(0, 2)))));
+}
+
 function renderCarList() {
+  renderBrands();
   const q = $("#search").value.trim().toLowerCase();
   const list = $("#carList");
   list.replaceChildren();
-  const cars = state.cars.filter((c) => !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q));
+  const cars = state.cars
+    .filter((c) => !state.brand || brandKey(brandOf(c)) === state.brand)
+    .filter((c) => !q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q) || brandOf(c).toLowerCase().includes(q))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
+  $("#carCount").textContent = String(cars.length);
   if (!cars.length) {
-    list.append(el("li", {}, q ? "Ningún coche coincide con la búsqueda." : "No hay coches con data.acd en esta carpeta."));
+    list.append(el("li", { class: "car-empty" }, q ? "Ningún coche coincide con la búsqueda." : "No hay coches con data.acd en esta carpeta."));
     return;
   }
   for (const c of cars) {
@@ -214,7 +272,8 @@ function renderCarList() {
           onclick: () => openCar(c.id),
           onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCar(c.id); } },
         },
-        el("span", {}, c.name, el("br"), el("span", { class: "cid" }, c.id)),
+        c.has_badge ? badgeImg(c.id, "car-list-badge") : el("span", { class: "car-list-badge none" }),
+        el("span", { class: "car-text" }, c.name, el("span", { class: "cid" }, c.id)),
         c.has_backup ? el("span", { class: "modded", title: "Existe una copia del original" }, "modificado") : ""
       )
     );
@@ -245,6 +304,9 @@ function setCar(car) {
     ? `Los paneles de ajuste no están disponibles: ${car.tuning_error}. Puedes editar los archivos en la pestaña Archivos.`
     : "";
   $("#carId").textContent = car.id;
+  const info = state.cars.find((c) => c.id === car.id);
+  $("#carBadge").hidden = !(info && info.has_badge);
+  if (info && info.has_badge) $("#carBadge").src = badgeUrl(car.id);
   $("#carSource").textContent = car.source === "acd" ? "data.acd" : "carpeta data";
   const ui = car.ui_specs;
   $("#uiSpecs").textContent = ui

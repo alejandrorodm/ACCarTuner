@@ -3,7 +3,9 @@
 Everything here is made up for testing, so the repository ships no game
 files. Run from the repository root: ``python3 tests/fixtures/make_testcar.py``.
 """
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -73,9 +75,21 @@ UI_CAR = """{
 }
 """
 
+def badge_png(size: int = 16) -> bytes:
+    """A plain yellow square: a stand-in brand badge."""
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    row = b"\x00" + b"\xf2\xb7\x05\xff" * size
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(row * size))
+            + chunk(b"IEND", b""))
+
+
 if __name__ == "__main__":
     (OUT / "ui").mkdir(parents=True, exist_ok=True)
     data = {name: text.encode("ascii") for name, text in FILES.items()}
     (OUT / "data.acd").write_bytes(pack(data, CAR))
     (OUT / "ui" / "ui_car.json").write_text(UI_CAR, encoding="utf-8")
+    (OUT / "ui" / "badge.png").write_bytes(badge_png())
     print(f"wrote {OUT}")

@@ -88,6 +88,11 @@ The Steam install folder is detected automatically on Linux and Windows, so
 
 ## What it does
 
+- **Garage**: pick a brand from its logo, like in Content Manager, then a car.
+  Logos are each car's own `ui/badge.png` and brands come from
+  `ui/ui_car.json`, so they always match your installed cars; the repository
+  ships no logos.
+
 - **Engine**: live dyno chart of torque and power (original curve shown dashed),
   a power multiplier, a "target peak hp" that scales the whole curve, editable
   curve points, limiter, idle, inertia, damage thresholds and turbo settings.

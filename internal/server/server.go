@@ -332,6 +332,18 @@ func route(app *App, web fs.FS, w http.ResponseWriter, r *http.Request, parts []
 		}
 		p["ui_warning"] = warning
 		writeJSON(w, 200, p)
+	case method == http.MethodGet && len(action) == 1 && action[0] == "badge":
+		path, err := s.BadgePath(name)
+		if err != nil {
+			return &httpError{404, err.Error()}
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "max-age=300")
+		w.Write(data)
 	case len(action) >= 1 && action[0] == "versions":
 		return versionsRoute(s, w, r, name, action[1:])
 	case method == http.MethodPost && len(action) == 1 && action[0] == "export":

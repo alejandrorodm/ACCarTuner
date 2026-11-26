@@ -256,3 +256,25 @@ func TestRejectsOtherOrigins(t *testing.T) {
 		}
 	}
 }
+
+func TestBadgeRoute(t *testing.T) {
+	srv, dir := setup(t, true, nil)
+	if res, _ := http.Get(srv.URL + "/api/cars/testcar/badge"); res.StatusCode != 404 {
+		t.Fatalf("missing badge: %d", res.StatusCode)
+	}
+	os.MkdirAll(filepath.Join(dir, "testcar", "ui"), 0o755)
+	badge, _ := os.ReadFile("../../tests/fixtures/testcar/ui/badge.png")
+	os.WriteFile(filepath.Join(dir, "testcar", "ui", "badge.png"), badge, 0o644)
+	res, err := http.Get(srv.URL + "/api/cars/testcar/badge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || !bytes.Equal(body, badge) {
+		t.Fatalf("badge: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if res, _ := http.Get(srv.URL + "/api/cars/..%2F..%2Fx/badge"); res.StatusCode == 200 {
+		t.Fatal("traversal served a file")
+	}
+}
