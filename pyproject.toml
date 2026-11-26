@@ -1,0 +1,19 @@
+[project]
+name = "actuner"
+version = "0.1.0"
+description = "Unpack Assetto Corsa data.acd files and tune car physics in the browser"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+actuner = "actuner.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["actuner*"]
+
+[tool.setuptools.package-data]
+actuner = ["web/*"]

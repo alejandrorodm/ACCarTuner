@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AC Car Tuner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="garage" aria-label="Coches">
+    <div class="garage-head">
+      <h1 class="brand">AC Car Tuner</h1>
+      <p class="cars-dir"><span id="carsDir"></span> <button type="button" class="link-btn" id="changeDir">Cambiar carpeta</button></p>
+      <label class="search">
+        <span class="sr">Buscar coches</span>
+        <input id="search" type="search" placeholder="Buscar coches" autocomplete="off">
+      </label>
+    </div>
+    <ul id="carList" class="car-list" role="listbox" aria-label="Lista de coches"></ul>
+  </aside>
+
+  <main id="main" class="bench">
+    <section id="setup" class="empty" hidden>
+      <h2>¿Dónde están tus coches?</h2>
+      <p>Elige la carpeta <code>content\cars</code> de Assetto Corsa. Suele estar en <code>C:\Program Files (x86)\Steam\steamapps\common\assettocorsa\content\cars</code>. La app la recordará.</p>
+      <form id="setupForm" class="setup-form">
+        <label class="field wide">
+          <span>Carpeta de coches</span>
+          <input type="text" id="setupPath" spellcheck="false" autocomplete="off">
+        </label>
+        <div class="actions-row">
+          <button type="button" class="ghost-btn" id="browseBtn" hidden>Examinar…</button>
+          <button type="submit" class="save-btn">Usar esta carpeta</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="empty" class="empty">
+      <h2>Elige un coche del garaje</h2>
+      <p>Su <code>data.acd</code> se descifra en memoria. No se escribe nada hasta que guardas, y el primer guardado conserva el original como <code>data.acd.bak</code>.</p>
+    </section>
+
+    <section id="workspace" class="workspace" hidden>
+      <header class="car-head">
+        <div>
+          <h2 id="carName"></h2>
+          <p class="car-meta"><span id="carId"></span> <span id="carSource" class="tag"></span></p>
+          <p class="car-meta" id="uiSpecs"></p>
+        </div>
+        <dl class="readout" id="readout"></dl>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="engine" aria-selected="true">Motor</button>
+        <button role="tab" data-tab="gearbox" aria-selected="false">Transmisión</button>
+        <button role="tab" data-tab="chassis" aria-selected="false">Chasis</button>
+        <button role="tab" data-tab="files" aria-selected="false">Archivos</button>
+      </nav>
+
+      <p id="tuningError" class="notice" hidden></p>
+
+      <!-- ENGINE -->
+      <section class="tab-panel" data-panel="engine">
+        <figure class="dyno">
+          <svg id="dynoChart" role="img" aria-label="Curva de torque y potencia"></svg>
+          <figcaption class="legend">
+            <span class="key torque">Torque, Nm</span>
+            <span class="key power">Potencia, hp</span>
+            <span class="key ghost">Original</span>
+            <label class="inline"><input type="checkbox" id="withBoost" checked> Incluir presión del turbo</label>
+          </figcaption>
+        </figure>
+
+        <div class="grid">
+          <fieldset class="group">
+            <legend>Potencia</legend>
+            <label class="field wide">
+              <span>Multiplicador de potencia <output id="multOut"></output></span>
+              <input type="range" id="mult" min="0.3" max="4" step="0.01" value="1">
+            </label>
+            <label class="field">
+              <span>Potencia máxima deseada, hp</span>
+              <input type="number" id="targetHp" min="1" step="1">
+            </label>
+            <div class="field actions-row">
+              <button type="button" class="ghost-btn" id="applyTarget">Escalar curva al objetivo</button>
+              <button type="button" class="ghost-btn" id="resetCurve">Restablecer curva</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="group">
+            <legend>Régimen</legend>
+            <div id="engineFields" class="fields"></div>
+          </fieldset>
+
+          <fieldset class="group" id="turboGroup">
+            <legend>Turbo</legend>
+            <div id="turboFields"></div>
+          </fieldset>
+
+          <fieldset class="group curve-group">
+            <legend>Puntos de la curva <small id="curveFile"></small></legend>
+            <div class="curve-table-wrap">
+              <table class="curve-table">
+                <thead><tr><th scope="col">RPM</th><th scope="col">Torque, Nm</th><th scope="col">Potencia, hp</th><th></th></tr></thead>
+                <tbody id="curveBody"></tbody>
+              </table>
+            </div>
+            <button type="button" class="ghost-btn" id="addPoint">Añadir punto</button>
+          </fieldset>
+        </div>
+      </section>
+
+      <!-- GEARBOX -->
+      <section class="tab-panel" data-panel="gearbox" hidden>
+        <figure class="dyno">
+          <svg id="gearChart" role="img" aria-label="Velocidad en cada marcha hasta el limitador"></svg>
+          <figcaption class="legend"><span>Régimen del motor frente a velocidad en cada marcha, hasta el limitador.</span></figcaption>
+        </figure>
+        <div class="grid">
+          <fieldset class="group">
+            <legend>Relaciones</legend>
+            <div class="gear-count">
+              <span>Marchas hacia delante</span>
+              <button type="button" class="step" id="gearMinus" aria-label="Quitar la marcha más larga">−</button>
+              <output id="gearCount"></output>
+              <button type="button" class="step" id="gearPlus" aria-label="Añadir una marcha">+</button>
+            </div>
+            <div id="gearFields"></div>
+          </fieldset>
+          <fieldset class="group">
+            <legend>Tracción</legend>
+            <label class="field">
+              <span>Ruedas motrices</span>
+              <select id="traction">
+                <option value="RWD">Traseras (RWD)</option>
+                <option value="FWD">Delanteras (FWD)</option>
+                <option value="AWD">Integral (AWD)</option>
+                <option value="AWD2">Integral, modelo alternativo (AWD2)</option>
+              </select>
+            </label>
+            <div id="driveFields" class="fields"></div>
+          </fieldset>
+        </div>
+      </section>
+
+      <!-- CHASSIS -->
+      <section class="tab-panel" data-panel="chassis" hidden>
+        <div class="grid">
+          <fieldset class="group">
+            <legend>Peso y combustible</legend>
+            <div id="carFields" class="fields"></div>
+          </fieldset>
+          <fieldset class="group">
+            <legend>Neumáticos</legend>
+            <p class="hint" id="tyreInfo"></p>
+          </fieldset>
+        </div>
+      </section>
+
+      <!-- FILES -->
+      <section class="tab-panel" data-panel="files" hidden>
+        <div class="files">
+          <ul id="fileList" class="file-list" aria-label="Archivos dentro de data.acd"></ul>
+          <div class="file-editor">
+            <div class="file-bar">
+              <strong id="fileName">Elige un archivo</strong>
+              <button type="button" class="ghost-btn" id="saveFile" disabled>Guardar archivo</button>
+            </div>
+            <textarea id="fileText" spellcheck="false" aria-label="Contenido del archivo" disabled></textarea>
+          </div>
+        </div>
+        <div class="file-tools">
+          <button type="button" class="ghost-btn" id="exportBtn">Descomprimir en la carpeta data</button>
+          <button type="button" class="ghost-btn danger" id="restoreBtn">Restaurar el data.acd original</button>
+        </div>
+      </section>
+    </section>
+  </main>
+</div>
+
+<footer class="savebar" id="savebar" hidden>
+  <span id="dirtyText">Cambios sin guardar</span>
+  <label class="inline" id="updateUiLabel" title="Reescribe potencia, torque, peso y curvas en ui/ui_car.json. La velocidad punta y el 0-100 no se tocan.">
+    <input type="checkbox" id="updateUi" checked> Actualizar datos del menú del juego
+  </label>
+  <button type="button" class="ghost-btn" id="discardBtn">Descartar</button>
+  <button type="button" class="save-btn" id="saveBtn">Guardar en data.acd</button>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

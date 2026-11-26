@@ -1,0 +1,19 @@
+{
+	"name": "Test Car",
+	"brand": "Testing",
+	"description": "A made-up car for the test suite.<br/><br/>
+	Small, turbocharged and plenty of fun.",
+	"tags": ["test", "fwd", "turbo"],
+	"specs":
+	{
+		"bhp": "160bhp",
+		"torque": "230Nm",
+		"weight": "1025kg",
+		"topspeed": "211km/h",
+		"acceleration": "7.4s 0-100",
+		"pwratio": "6.40kg/hp",
+		"range": 68
+	},
+	"torqueCurve": [["0","0"], ["3000","230"], ["6500","172"]],
+	"powerCurve": [["0","0"], ["3000","97"], ["6500","157"]]
+}
